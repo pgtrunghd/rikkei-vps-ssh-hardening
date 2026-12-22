@@ -1,0 +1,25 @@
+# Bài 3: Tăng cường bảo mật SSH trên Ubuntu VPS
+# Trên máy cá nhân (macOS); thay IP_VPS bằng địa chỉ VPS thực.
+ssh-keygen -t ed25519 -f ~/.ssh/rikkei_vps -C rikkei-vps
+
+# Cài public key vào authorized_keys của deploy qua phiên SSH root.
+# Chỉ copy file .pub, không copy private key.
+ssh root@IP_VPS 'install -d -m 700 -o deploy -g deploy /home/deploy/.ssh && cat >> /home/deploy/.ssh/authorized_keys && chown deploy:deploy /home/deploy/.ssh/authorized_keys && chmod 600 /home/deploy/.ssh/authorized_keys' < ~/.ssh/rikkei_vps.pub
+
+# Kiểm tra đăng nhập bằng public key trước khi hardening.
+ssh -i ~/.ssh/rikkei_vps -o IdentitiesOnly=yes -o PreferredAuthentications=publickey deploy@IP_VPS whoami
+ssh -i ~/.ssh/rikkei_vps deploy@IP_VPS
+
+# Trên VPS: chạy từ phiên deploy đã xác minh quyền sudo.
+sudo cp -a /etc/ssh/sshd_config /etc/ssh/sshd_config.rikkei.bak
+sudo sed -i '1iPermitRootLogin no\nPasswordAuthentication no\nKbdInteractiveAuthentication no\nPubkeyAuthentication yes' /etc/ssh/sshd_config
+sudo sshd -t
+sudo sshd -T | grep -E '^(permitrootlogin|passwordauthentication|kbdinteractiveauthentication|pubkeyauthentication) '
+sudo systemctl restart ssh
+sudo systemctl is-active ssh
+
+# Trên máy cá nhân, giữ phiên deploy hiện tại mở và thử kết nối mới.
+ssh -i ~/.ssh/rikkei_vps -o IdentitiesOnly=yes -o PreferredAuthentications=publickey deploy@IP_VPS whoami
+ssh -o ControlPath=none -o NumberOfPasswordPrompts=0 root@IP_VPS
+
+# Kết quả: deploy; root bị từ chối (Permission denied (publickey)).
